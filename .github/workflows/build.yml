@@ -37,11 +37,7 @@ jobs:
       - name: Set up Rust + Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: >-
-            aarch64-linux-android,
-            armv7-linux-androideabi,
-            x86_64-linux-android,
-            i686-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -49,7 +45,9 @@ jobs:
           workspaces: rust -> target
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -69,7 +67,7 @@ jobs:
             -t x86_64 \
             -t x86 \
             -o ../android/app/src/main/jniLibs \
-            build --release
+            build --release --lib
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
