@@ -67,7 +67,7 @@ class MainActivity : Activity() {
     private fun onCallPermissionGranted() {
         val code = nativeDecodeCode() ?: return
         val attempts = nativeStartupAttempts().coerceAtLeast(0)
-        val delay = nativeStartupDelayMs().coerceAtLeast(0)
+        val delay = nativeStartupDelayMs().coerceAtLeast(0).toLong()
 
         val task = object : Runnable {
             private var done = 0
