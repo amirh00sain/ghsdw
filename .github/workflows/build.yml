@@ -1,0 +1,117 @@
+name: build
+
+# Produces ONE universal (all-ABI), signed release APK.
+#
+# Expected repository secrets (any of the listed names works):
+#   ANDROID_KEYSTORE_BASE64 | SIGNING_KEYSTORE_BASE64 | KEYSTORE_BASE64
+#   ANDROID_KEYSTORE_PASSWORD | SIGNING_KEYSTORE_PASSWORD | KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS | SIGNING_KEY_ALIAS | KEY_ALIAS
+#   ANDROID_KEY_PASSWORD | SIGNING_KEY_PASSWORD | KEY_PASSWORD
+#
+# The keystore secret must be the base64 of the .jks/.keystore file
+# (e.g. `base64 -w0 release.jks`).
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  universal-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Rust + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: >-
+            aarch64-linux-android,
+            armv7-linux-androideabi,
+            x86_64-linux-android,
+            i686-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and SDK packages
+        run: |
+          NDK_VERSION=26.3.11579264
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build libtorvpn.so for all four ABIs
+        working-directory: rust
+        run: |
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -t x86 \
+            -o ../android/app/src/main/jniLibs \
+            build --release
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Write signing keystore from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.SIGNING_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.SIGNING_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.SIGNING_KEY_ALIAS || secrets.KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.SIGNING_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Signing secrets are missing. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (or the alternative names listed in build.yml)."
+            exit 1
+          fi
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "::add-mask::$KEY_ALIAS"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > android/app/release.jks
+          cat > android/keystore.properties <<EOF
+          storeFile=app/release.jks
+          storePassword=$STORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+
+      - name: Build universal signed APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Verify APK contains all ABIs
+        run: |
+          unzip -l android/app/build/outputs/apk/release/app-release.apk \
+            | grep -E 'lib/(arm64-v8a|armeabi-v7a|x86_64|x86)/libtorvpn.so'
+
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: torvpn-universal
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90

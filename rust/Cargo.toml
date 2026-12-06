@@ -1,0 +1,31 @@
+[package]
+name = "torvpn-rs"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "torvpn"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes-gcm = "0.10"
+anyhow = "1"
+arti-client = { version = "0.49.0", default-features = false, features = ["tokio", "rustls", "compression"] }
+base64 = "0.22"
+jni = "0.22"
+libc = "0.2"
+log = "0.4"
+rand = "0.8"
+sha2 = "0.10"
+smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "socket-tcp", "socket-udp"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+tor-config = "0.49.0"
+tor-rtcompat = { version = "0.49.0", default-features = false, features = ["tokio", "rustls"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+
+[[bin]]
+name = "generate-code"
+path = "tools/generate_code.rs"
