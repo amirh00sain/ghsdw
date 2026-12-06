@@ -15,6 +15,9 @@ class TorVpnService : VpnService() {
         @Volatile
         var active = false
 
+        /** Tor bootstrap progress, 0..100. Updated by the Rust engine. */
+        fun bootstrapProgress(): Int = nativeBootstrapProgress()
+
         private const val CHANNEL_ID = "torvpn"
 
         init {
@@ -25,6 +28,7 @@ class TorVpnService : VpnService() {
     private external fun nativeStart(fd: Int, stateDir: String, cacheDir: String)
     private external fun nativeStop()
     private external fun nativeIsConnected(): Boolean
+    private external fun nativeBootstrapProgress(): Int
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (active) return START_STICKY

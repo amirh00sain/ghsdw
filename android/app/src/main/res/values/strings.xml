@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TorVPN</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="not_connected">Not connected</string>
+    <string name="tap_to_connect">Tap to connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="connecting_progress">Tor bootstrap %1$d%%</string>
+    <string name="connected">Connected</string>
+    <string name="tap_to_disconnect">Tap to disconnect</string>
+    <string name="percent">%1$d%%</string>
+    <string name="percent_initial">0%</string>
 </resources>

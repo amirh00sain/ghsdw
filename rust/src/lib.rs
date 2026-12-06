@@ -11,7 +11,7 @@ mod vpn;
 
 use std::os::fd::RawFd;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::errors::{LogErrorAndDefault, Result as JniResult};
@@ -24,6 +24,7 @@ struct Engine {
     runtime: tokio::runtime::Runtime,
     cancel: watch::Sender<bool>,
     connected: Arc<AtomicBool>,
+    progress: Arc<AtomicI32>,
 }
 
 static ENGINE: OnceLock<Mutex<Option<Engine>>> = OnceLock::new();
@@ -141,9 +142,11 @@ fn start_engine(fd: RawFd, state: PathBuf, cache: PathBuf) {
     let (cancel, rx) = watch::channel(false);
     let connected = Arc::new(AtomicBool::new(false));
     let connected_in_task = Arc::clone(&connected);
+    let progress = Arc::new(AtomicI32::new(0));
+    let progress_in_task = Arc::clone(&progress);
 
     runtime.spawn(async move {
-        if let Err(err) = vpn::run(fd, state, cache, rx, connected_in_task).await {
+        if let Err(err) = vpn::run(fd, state, cache, rx, connected_in_task, progress_in_task).await {
             log::error!("VPN engine stopped with error: {err:#}");
         }
     });
@@ -154,6 +157,7 @@ fn start_engine(fd: RawFd, state: PathBuf, cache: PathBuf) {
                 runtime,
                 cancel,
                 connected,
+                progress,
             });
         }
         Err(err) => log::error!("engine lock poisoned: {err}"),
@@ -193,8 +197,23 @@ fn stop_engine() {
         }
     };
     if let Some(engine) = old {
+        engine.progress.store(0, Ordering::SeqCst);
+        engine.connected.store(false, Ordering::SeqCst);
         let _ = engine.cancel.send(true);
         // Dropping the runtime shuts down its workers and the VPN task.
         drop(engine.runtime);
     }
+}
+
+/// Tor bootstrap progress (0..100) for the connecting screen.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_torvpn_minimal_TorVpnService_nativeBootstrapProgress(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+) -> jint {
+    let Ok(slot) = engine_slot().lock() else {
+        return 0;
+    };
+    slot.as_ref()
+        .map_or(0, |engine| engine.progress.load(Ordering::SeqCst))
 }

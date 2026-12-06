@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -77,6 +77,7 @@ pub async fn run(
     cache_dir: PathBuf,
     mut cancel: watch::Receiver<bool>,
     connected: Arc<AtomicBool>,
+    progress: Arc<AtomicI32>,
 ) -> Result<()> {
     let mut device = TunDevice::new(fd).context("opening TUN fd")?;
     let dup_fd = device.fd();
@@ -134,7 +135,28 @@ pub async fn run(
             log::error!("Tor bootstrap failed: {err:#}");
         }
     });
-    connected.store(true, Ordering::SeqCst);
+
+    // Arti reports how far bootstrap has come (0.0 .. 1.0). Publish it as a
+    // percentage for the UI and only claim "connected" once the network is
+    // actually ready for traffic.
+    let tor_status = Arc::clone(&tor);
+    let status_connected = Arc::clone(&connected);
+    let status_progress = Arc::clone(&progress);
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_millis(150));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            let status = tor_status.bootstrap_status();
+            let pct = (status.as_frac().clamp(0.0, 1.0) * 100.0).round() as i32;
+            status_progress.store(pct, Ordering::SeqCst);
+            if status.ready_for_traffic() {
+                status_progress.store(100, Ordering::SeqCst);
+                status_connected.store(true, Ordering::SeqCst);
+                break;
+            }
+        }
+    });
 
     let names: Arc<Mutex<HashMap<V4, String>>> = Arc::new(Mutex::new(HashMap::new()));
     let (dns_tx, mut dns_rx) = mpsc::unbounded_channel::<DnsAnswer>();
@@ -182,6 +204,7 @@ pub async fn run(
         let _ = state.to_tor.send(Vec::new());
     }
     connected.store(false, Ordering::SeqCst);
+    progress.store(0, Ordering::SeqCst);
     Ok(())
 }
 
