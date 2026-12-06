@@ -15,6 +15,9 @@ arti-client = { version = "0.49.0", default-features = false, features = ["tokio
 base64 = "0.22"
 jni = "0.22"
 libc = "0.2"
+# Android has no system libsqlite3 for the NDK linker: compile SQLite from source
+# (used by arti/tor-dirmgr through rusqlite).
+libsqlite3-sys = { version = "0.40", features = ["bundled"] }
 log = "0.4"
 rand = "0.8"
 sha2 = "0.10"
