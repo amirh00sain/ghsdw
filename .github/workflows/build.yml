@@ -51,6 +51,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # default is "tools platform-tools"; the "tools" package no longer
+          # exists in the SDK repository and makes sdkmanager fail
+          packages: ""
 
       - name: Install NDK and SDK packages
         run: |
