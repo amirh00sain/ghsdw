@@ -1,13 +1,3 @@
-//! Obfuscated startup code.
-//!
-//! The carrier/USSD code is **not** stored as plaintext in this crate. It is
-//! stored as an AES-256-GCM blob (base64 of `nonce || ciphertext || tag`) and
-//! is decrypted at application startup by `decrypt_code()`.
-//!
-//! This is obfuscation, not real secrecy: the key is compiled into the
-//! library, so anybody with the APK can recover it. Do not use this pattern
-//! for secrets that must stay secret.
-
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine as _;
