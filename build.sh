@@ -23,7 +23,7 @@ cargo ndk \
   -t x86_64 \
   -t x86 \
   -o "$HERE/android/app/src/main/jniLibs" \
-  build --release
+  build --release --lib
 
 echo "==> APK"
 cd "$HERE/android"
@@ -33,4 +33,4 @@ else
   gradle assembleRelease
 fi
 
-echo "APK: $HERE/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+echo "APK: $HERE/android/app/build/outputs/apk/release/app-release.apk (or app-release-unsigned.apk if no keystore.properties)"
